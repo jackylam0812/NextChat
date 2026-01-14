@@ -25,6 +25,7 @@ import {
 } from "@/app/utils/chat";
 import { cloudflareAIGatewayUrl } from "@/app/utils/cloudflare";
 import { ModelSize, DalleQuality, DalleStyle } from "@/app/typing";
+import type { GPT5ReasoningEffort } from "@/app/typing";
 
 import {
   ChatOptions,
@@ -61,10 +62,11 @@ export interface RequestPayload {
   }[];
   stream?: boolean;
   model: string;
-  temperature: number;
-  presence_penalty: number;
-  frequency_penalty: number;
-  top_p: number;
+  temperature?: number;
+  presence_penalty?: number;
+  frequency_penalty?: number;
+  top_p?: number;
+  reasoning_effort?: GPT5ReasoningEffort;
   max_tokens?: number;
   max_completion_tokens?: number;
 }
@@ -82,12 +84,13 @@ export interface DalleRequestPayload {
 export class ChatGPTApi implements LLMApi {
   private disableListModels = true;
 
-  path(path: string): string {
+  path(path: string, options?: { isAzure?: boolean }): string {
     const accessStore = useAccessStore.getState();
 
     let baseUrl = "";
+    let apiPath = path;
 
-    const isAzure = path.includes("deployments");
+    const isAzure = options?.isAzure ?? path.includes("deployments");
     if (accessStore.useCustomConfig) {
       if (isAzure && !accessStore.isValidAzure()) {
         throw Error(
@@ -107,6 +110,16 @@ export class ChatGPTApi implements LLMApi {
     if (baseUrl.endsWith("/")) {
       baseUrl = baseUrl.slice(0, baseUrl.length - 1);
     }
+    if (isAzure && baseUrl.endsWith("/openai/v1")) {
+      // Azure OpenAI has both:
+      // - deployments-based API: https://.../openai/deployments/{deploy}/...?api-version=...
+      // - OpenAI-compatible API: https://.../openai/v1/...
+      if (apiPath.startsWith("deployments/")) {
+        baseUrl = baseUrl.replace(/\/v1$/, "");
+      } else if (apiPath.startsWith("v1/")) {
+        apiPath = apiPath.slice(3);
+      }
+    }
     if (
       !baseUrl.startsWith("http") &&
       !isAzure &&
@@ -118,7 +131,7 @@ export class ChatGPTApi implements LLMApi {
     console.log("[Proxy Endpoint] ", baseUrl, path);
 
     // try rebuild url, when using cloudflare ai gateway in client
-    return cloudflareAIGatewayUrl([baseUrl, path].join("/"));
+    return cloudflareAIGatewayUrl([baseUrl, apiPath].join("/"));
   }
 
   async extractMessage(res: any) {
@@ -200,7 +213,7 @@ export class ChatGPTApi implements LLMApi {
       options.config.model.startsWith("o1") ||
       options.config.model.startsWith("o3") ||
       options.config.model.startsWith("o4-mini");
-    const isGpt5 =  options.config.model.startsWith("gpt-5");
+    const isGpt5 = options.config.model.startsWith("gpt-5");
     if (isDalle3) {
       const prompt = getMessageTextContent(
         options.messages.slice(-1)?.pop() as any,
@@ -231,7 +244,7 @@ export class ChatGPTApi implements LLMApi {
         messages,
         stream: options.config.stream,
         model: modelConfig.model,
-        temperature: (!isO1OrO3 && !isGpt5) ? modelConfig.temperature : 1,
+        ...(!isO1OrO3 && !isGpt5 ? { temperature: modelConfig.temperature } : {}),
         presence_penalty: !isO1OrO3 ? modelConfig.presence_penalty : 0,
         frequency_penalty: !isO1OrO3 ? modelConfig.frequency_penalty : 0,
         top_p: !isO1OrO3 ? modelConfig.top_p : 1,
@@ -240,10 +253,11 @@ export class ChatGPTApi implements LLMApi {
       };
 
       if (isGpt5) {
-  	// Remove max_tokens if present
-  	delete requestPayload.max_tokens;
-  	// Add max_completion_tokens (or max_completion_tokens if that's what you meant)
-  	requestPayload["max_completion_tokens"] = modelConfig.max_tokens;
+        // GPT-5 series (Azure/OpenAI): use max_completion_tokens and reasoning_effort.
+        delete requestPayload.max_tokens;
+        requestPayload.max_completion_tokens = modelConfig.max_tokens;
+        requestPayload.reasoning_effort =
+          (modelConfig as any).reasoning_effort ?? "none";
 
       } else if (isO1OrO3) {
         // by default the o1/o3 models will not attempt to produce output that includes markdown formatting
@@ -274,30 +288,43 @@ export class ChatGPTApi implements LLMApi {
     try {
       let chatPath = "";
       if (modelConfig.providerName === ServiceProvider.Azure) {
-        // find model, and get displayName as deployName
-        const { models: configModels, customModels: configCustomModels } =
-          useAppConfig.getState();
-        const {
-          defaultModel,
-          customModels: accessCustomModels,
-          useCustomConfig,
-        } = useAccessStore.getState();
-        const models = collectModelsWithDefaultModel(
-          configModels,
-          [configCustomModels, accessCustomModels].join(","),
-          defaultModel,
-        );
-        const model = models.find(
-          (model) =>
-            model.name === modelConfig.model &&
-            model?.provider?.providerName === ServiceProvider.Azure,
-        );
-        chatPath = this.path(
-          (isDalle3 ? Azure.ImagePath : Azure.ChatPath)(
-            (model?.displayName ?? model?.name) as string,
-            useCustomConfig ? useAccessStore.getState().azureApiVersion : "",
-          ),
-        );
+        const accessStore = useAccessStore.getState();
+        const useAzureV1 =
+          accessStore.azureApiVersion === "v1" ||
+          accessStore.azureUrl?.includes("/openai/v1");
+
+        if (useAzureV1) {
+          chatPath = this.path(
+            isDalle3 ? OpenaiPath.ImagePath : OpenaiPath.ChatPath,
+            { isAzure: true },
+          );
+        } else {
+          // deployments-based Azure API: find model, and use displayName as deployName
+          const { models: configModels, customModels: configCustomModels } =
+            useAppConfig.getState();
+          const {
+            defaultModel,
+            customModels: accessCustomModels,
+            useCustomConfig,
+          } = accessStore;
+          const models = collectModelsWithDefaultModel(
+            configModels,
+            [configCustomModels, accessCustomModels].join(","),
+            defaultModel,
+          );
+          const model = models.find(
+            (model) =>
+              model.name === modelConfig.model &&
+              model?.provider?.providerName === ServiceProvider.Azure,
+          );
+          chatPath = this.path(
+            (isDalle3 ? Azure.ImagePath : Azure.ChatPath)(
+              (model?.displayName ?? model?.name) as string,
+              useCustomConfig ? accessStore.azureApiVersion : "",
+            ),
+            { isAzure: true },
+          );
+        }
       } else {
         chatPath = this.path(
           isDalle3 ? OpenaiPath.ImagePath : OpenaiPath.ChatPath,

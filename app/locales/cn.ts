@@ -345,19 +345,19 @@ const cn = {
       },
       Azure: {
         ApiKey: {
-          Title: "接口密钥",
-          SubTitle: "使用自定义 Azure Key 绕过密码访问限制",
-          Placeholder: "Azure API Key",
+          Title: "AZURE_OPENAI_API_KEY",
+          SubTitle: "Azure OpenAI 的 API Key（OpenAI 兼容 v1）",
+          Placeholder: "Azure OpenAI API Key",
         },
 
         Endpoint: {
-          Title: "接口地址",
-          SubTitle: "样例：",
+          Title: "AZURE_OPENAI_API_ENDPOINT",
+          SubTitle: "Azure OpenAI 接口地址（OpenAI 兼容 v1）。样例：",
         },
 
         ApiVerion: {
-          Title: "接口版本 (azure api version)",
-          SubTitle: "选择指定的部分版本",
+          Title: "API Version",
+          SubTitle: "固定为 v1（OpenAI 兼容）",
         },
       },
       Anthropic: {
@@ -559,6 +559,10 @@ const cn = {
     Temperature: {
       Title: "随机性 (temperature)",
       SubTitle: "值越大，回复越随机",
+    },
+    ReasoningEffort: {
+      Title: "推理强度 (reasoning_effort)",
+      SubTitle: "GPT-5 专用：none / low / medium / high",
     },
     TopP: {
       Title: "核采样 (top_p)",

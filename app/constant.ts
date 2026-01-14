@@ -190,7 +190,7 @@ export const Azure = {
   // https://<your_resource_name>.openai.azure.com/openai/deployments/<your_deployment_name>/images/generations?api-version=<api_version>
   ImagePath: (deployName: string, apiVersion: string) =>
     `deployments/${deployName}/images/generations?api-version=${apiVersion}`,
-  ExampleEndpoint: "https://{resource-url}/openai",
+  ExampleEndpoint: "https://{resource-url}/openai/v1",
 };
 
 export const Google = {
@@ -519,9 +519,13 @@ const openaiModels = [
   "gpt-4.5-preview",
   "gpt-4.5-preview-2025-02-27",
   "gpt-5-chat",
+  "gpt-5.1-chat",
+  "gpt-5.2-chat",
   "gpt-5-mini",
   "gpt-5-nano",
   "gpt-5",
+  "gpt-5.1",
+  "gpt-5.2",
   "gpt-5-chat-2025-01-01-preview",
   "gpt-4o",
   "gpt-4o-2024-05-13",
@@ -539,6 +543,16 @@ const openaiModels = [
   "o3-mini",
   "o3",
   "o4-mini",
+];
+
+// Azure OpenAI (OpenAI-compatible v1): keep a minimal set used by this project.
+const azureModels = [
+  "gpt-4.1",
+  "gpt-4o",
+  "gpt-5.1",
+  "gpt-5.1-chat",
+  "gpt-5.2",
+  "gpt-5.2-chat",
 ];
 
 const googleModels = [
@@ -755,7 +769,7 @@ export const DEFAULT_MODELS = [
       sorted: 1, // 这里是固定的，确保顺序与之前内置的版本一致
     },
   })),
-  ...openaiModels.map((name) => ({
+  ...azureModels.map((name) => ({
     name,
     available: true,
     sorted: seq++,

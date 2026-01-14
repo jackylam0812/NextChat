@@ -75,7 +75,8 @@ const DEFAULT_ACCESS_STATE = {
   // azure
   azureUrl: "",
   azureApiKey: "",
-  azureApiVersion: "2023-08-01-preview",
+  // Use OpenAI-compatible Azure API by default: https://{resource}.openai.azure.com/openai/v1/...
+  azureApiVersion: "v1",
 
   // google ai studio
   googleUrl: DEFAULT_GOOGLE_URL,
@@ -284,7 +285,7 @@ export const useAccessStore = createPersistStore(
   }),
   {
     name: StoreKey.Access,
-    version: 2,
+    version: 3,
     migrate(persistedState, version) {
       if (version < 2) {
         const state = persistedState as {
@@ -294,7 +295,12 @@ export const useAccessStore = createPersistStore(
           googleApiKey: string;
         };
         state.openaiApiKey = state.token;
-        state.azureApiVersion = "2023-08-01-preview";
+        state.azureApiVersion = "v1";
+      }
+
+      if (version < 3) {
+        const state = persistedState as any;
+        state.azureApiVersion = "v1";
       }
 
       return persistedState as any;

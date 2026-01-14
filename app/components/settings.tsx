@@ -821,13 +821,8 @@ export function Settings() {
         <input
           aria-label={Locale.Settings.Access.Azure.ApiVerion.Title}
           type="text"
-          value={accessStore.azureApiVersion}
-          placeholder="2023-08-01-preview"
-          onChange={(e) =>
-            accessStore.update(
-              (access) => (access.azureApiVersion = e.currentTarget.value),
-            )
-          }
+          value="v1"
+          disabled
         ></input>
       </ListItem>
     </>
@@ -1834,9 +1829,12 @@ export function Settings() {
                       value={accessStore.provider}
                       onChange={(e) => {
                         accessStore.update(
-                          (access) =>
-                            (access.provider = e.target
-                              .value as ServiceProvider),
+                          (access) => {
+                            access.provider = e.target.value as ServiceProvider;
+                            if (access.provider === ServiceProvider.Azure) {
+                              access.azureApiVersion = "v1";
+                            }
+                          },
                         );
                       }}
                     >

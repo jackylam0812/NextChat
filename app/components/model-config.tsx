@@ -1,19 +1,78 @@
 import { ServiceProvider } from "@/app/constant";
-import { ModalConfigValidator, ModelConfig } from "../store";
+import { ModalConfigValidator, ModelConfig, useAccessStore } from "../store";
 
 import Locale from "../locales";
 import { InputRange } from "./input-range";
-import { ListItem, Select } from "./ui-lib";
+import { List, ListItem, PasswordInput, Select, showModal } from "./ui-lib";
 import { useAllModels } from "../utils/hooks";
 import { groupBy } from "lodash-es";
 import styles from "./model-config.module.scss";
 import { getModelProvider } from "../utils/model";
+import { IconButton } from "./button";
+import { useState } from "react";
+
+function AzureV1ConfigModal(props: { onClose: () => void }) {
+  const accessStore = useAccessStore();
+  const [endpoint, setEndpoint] = useState(accessStore.azureUrl ?? "");
+  const [apiKey, setApiKey] = useState(accessStore.azureApiKey ?? "");
+
+  return (
+    <List>
+      <ListItem
+        title={Locale.Settings.Access.Azure.Endpoint.Title}
+        subTitle={
+          Locale.Settings.Access.Azure.Endpoint.SubTitle +
+          " " +
+          "https://{resource}.openai.azure.com/openai/v1"
+        }
+      >
+        <input
+          aria-label={Locale.Settings.Access.Azure.Endpoint.Title}
+          type="text"
+          value={endpoint}
+          placeholder="https://{resource}.openai.azure.com/openai/v1"
+          onChange={(e) => setEndpoint(e.currentTarget.value)}
+        />
+      </ListItem>
+      <ListItem
+        title={Locale.Settings.Access.Azure.ApiKey.Title}
+        subTitle={Locale.Settings.Access.Azure.ApiKey.SubTitle}
+      >
+        <PasswordInput
+          aria-label={Locale.Settings.Access.Azure.ApiKey.Title}
+          value={apiKey}
+          type="text"
+          placeholder={Locale.Settings.Access.Azure.ApiKey.Placeholder}
+          onChange={(e) => setApiKey(e.currentTarget.value)}
+        />
+      </ListItem>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <IconButton
+          type="primary"
+          text="Save"
+          onClick={() => {
+            accessStore.update((access) => {
+              access.useCustomConfig = true;
+              access.provider = ServiceProvider.Azure;
+              access.azureApiVersion = "v1";
+              access.azureUrl = endpoint;
+              access.azureApiKey = apiKey;
+            });
+            props.onClose();
+          }}
+        />
+      </div>
+    </List>
+  );
+}
 
 export function ModelConfigList(props: {
   modelConfig: ModelConfig;
   updateConfig: (updater: (config: ModelConfig) => void) => void;
 }) {
   const allModels = useAllModels();
+  const accessStore = useAccessStore();
+  const isGpt5 = props.modelConfig.model.startsWith("gpt-5");
   const groupModels = groupBy(
     allModels.filter((v) => v.available),
     "provider.providerName",
@@ -36,6 +95,25 @@ export function ModelConfigList(props: {
               config.model = ModalConfigValidator.model(model);
               config.providerName = providerName as ServiceProvider;
             });
+
+            if (providerName === ServiceProvider.Azure) {
+              const needsAzureV1Config =
+                !accessStore.useCustomConfig ||
+                !accessStore.azureUrl ||
+                !accessStore.azureApiKey;
+
+              if (needsAzureV1Config) {
+                let close = () => {};
+                close = showModal({
+                  title: "Azure OpenAI (v1)",
+                  children: <AzureV1ConfigModal onClose={() => close()} />,
+                });
+              } else {
+                accessStore.update((access) => {
+                  access.azureApiVersion = "v1";
+                });
+              }
+            }
           }}
         >
           {Object.keys(groupModels).map((providerName, index) => (
@@ -49,26 +127,52 @@ export function ModelConfigList(props: {
           ))}
         </Select>
       </ListItem>
-      <ListItem
-        title={Locale.Settings.Temperature.Title}
-        subTitle={Locale.Settings.Temperature.SubTitle}
-      >
-        <InputRange
-          aria={Locale.Settings.Temperature.Title}
-          value={props.modelConfig.temperature?.toFixed(1)}
-          min="0"
-          max="1" // lets limit it to 0-1
-          step="0.1"
-          onChange={(e) => {
-            props.updateConfig(
-              (config) =>
-                (config.temperature = ModalConfigValidator.temperature(
-                  e.currentTarget.valueAsNumber,
-                )),
-            );
-          }}
-        ></InputRange>
-      </ListItem>
+      {isGpt5 ? (
+        <ListItem
+          title={Locale.Settings.ReasoningEffort.Title}
+          subTitle={Locale.Settings.ReasoningEffort.SubTitle}
+        >
+          <Select
+            aria-label={Locale.Settings.ReasoningEffort.Title}
+            value={props.modelConfig.reasoning_effort ?? "none"}
+            align="left"
+            onChange={(e) => {
+              props.updateConfig((config) => {
+                config.reasoning_effort = ModalConfigValidator.reasoning_effort(
+                  e.currentTarget.value,
+                );
+              });
+            }}
+          >
+            <option value="none">none</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+          </Select>
+        </ListItem>
+      ) : null}
+      {isGpt5 ? null : (
+        <ListItem
+          title={Locale.Settings.Temperature.Title}
+          subTitle={Locale.Settings.Temperature.SubTitle}
+        >
+          <InputRange
+            aria={Locale.Settings.Temperature.Title}
+            value={props.modelConfig.temperature?.toFixed(1)}
+            min="0"
+            max="1" // lets limit it to 0-1
+            step="0.1"
+            onChange={(e) => {
+              props.updateConfig(
+                (config) =>
+                  (config.temperature = ModalConfigValidator.temperature(
+                    e.currentTarget.valueAsNumber,
+                  )),
+              );
+            }}
+          ></InputRange>
+        </ListItem>
+      )}
       <ListItem
         title={Locale.Settings.TopP.Title}
         subTitle={Locale.Settings.TopP.SubTitle}

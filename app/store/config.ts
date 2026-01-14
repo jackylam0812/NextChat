@@ -1,5 +1,6 @@
 import { LLMModel } from "../client/api";
 import { DalleQuality, DalleStyle, ModelSize } from "../typing";
+import { GPT5ReasoningEffort } from "../typing";
 import { getClientConfig } from "../config/client";
 import {
   DEFAULT_INPUT_TEMPLATE,
@@ -69,6 +70,7 @@ export const DEFAULT_CONFIG = {
     temperature: 0.5,
     top_p: 1,
     max_tokens: 4000,
+    reasoning_effort: "none" as GPT5ReasoningEffort,
     presence_penalty: 0,
     frequency_penalty: 0,
     sendMemory: true,
@@ -159,6 +161,12 @@ export const ModalConfigValidator = {
   top_p(x: number) {
     return limitNumber(x, 0, 1, 1);
   },
+  reasoning_effort(x: string) {
+    if (x === "none" || x === "low" || x === "medium" || x === "high") {
+      return x as GPT5ReasoningEffort;
+    }
+    return "none" as GPT5ReasoningEffort;
+  },
 };
 
 export const useAppConfig = createPersistStore(
@@ -195,7 +203,7 @@ export const useAppConfig = createPersistStore(
   }),
   {
     name: StoreKey.Config,
-    version: 4.1,
+    version: 4.2,
 
     merge(persistedState, currentState) {
       const state = persistedState as ChatConfig | undefined;
@@ -205,8 +213,10 @@ export const useAppConfig = createPersistStore(
         const idx = models.findIndex(
           (v) => v.name === pModel.name && v.provider === pModel.provider,
         );
+        // Only merge model settings for models that still exist in the current build.
+        // This prevents stale built-in models from older versions (e.g., Azure list)
+        // from persisting forever in localStorage.
         if (idx !== -1) models[idx] = pModel;
-        else models.push(pModel);
       });
       return { ...currentState, ...state, models: models };
     },
@@ -253,6 +263,11 @@ export const useAppConfig = createPersistStore(
           DEFAULT_CONFIG.modelConfig.compressModel;
         state.modelConfig.compressProviderName =
           DEFAULT_CONFIG.modelConfig.compressProviderName;
+      }
+
+      if (version < 4.2) {
+        (state.modelConfig as any).reasoning_effort =
+          (state.modelConfig as any).reasoning_effort ?? "none";
       }
 
       return state as any;

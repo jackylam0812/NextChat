@@ -22,3 +22,12 @@ export type ModelSize =
   | "1152x864"
   | "1440x720"
   | "720x1440";
+
+export const GPT5_REASONING_EFFORTS = [
+  "none",
+  "low",
+  "medium",
+  "high",
+] as const;
+
+export type GPT5ReasoningEffort = (typeof GPT5_REASONING_EFFORTS)[number];

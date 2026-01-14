@@ -349,19 +349,19 @@ const en: LocaleType = {
       },
       Azure: {
         ApiKey: {
-          Title: "Azure Api Key",
-          SubTitle: "Check your api key from Azure console",
-          Placeholder: "Azure Api Key",
+          Title: "AZURE_OPENAI_API_KEY",
+          SubTitle: "Azure OpenAI API key (OpenAI-compatible v1)",
+          Placeholder: "Azure OpenAI API Key",
         },
 
         Endpoint: {
-          Title: "Azure Endpoint",
-          SubTitle: "Example: ",
+          Title: "AZURE_OPENAI_API_ENDPOINT",
+          SubTitle: "Azure OpenAI endpoint (use OpenAI-compatible v1). Example: ",
         },
 
         ApiVerion: {
-          Title: "Azure Api Version",
-          SubTitle: "Check your api version from azure console",
+          Title: "API Version",
+          SubTitle: "Fixed to v1 (OpenAI-compatible)",
         },
       },
       Anthropic: {
@@ -564,6 +564,10 @@ const en: LocaleType = {
     Temperature: {
       Title: "Temperature",
       SubTitle: "A larger value makes the more random output",
+    },
+    ReasoningEffort: {
+      Title: "Reasoning Effort",
+      SubTitle: "GPT-5 only: none / low / medium / high",
     },
     TopP: {
       Title: "Top P",

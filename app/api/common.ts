@@ -9,17 +9,19 @@ const serverConfig = getServerSideConfig();
 export async function requestOpenai(req: NextRequest) {
   const controller = new AbortController();
 
-  const isAzure = req.nextUrl.pathname.includes("azure/deployments");
+  const isAzure = req.nextUrl.pathname.startsWith("/api/azure/");
 
   var authValue,
     authHeaderName = "";
   if (isAzure) {
     authValue =
+      req.headers.get("api-key")?.trim() ??
       req.headers
         .get("Authorization")
         ?.trim()
         .replaceAll("Bearer ", "")
-        .trim() ?? "";
+        .trim() ??
+      "";
 
     authHeaderName = "api-key";
   } else {
@@ -27,7 +29,10 @@ export async function requestOpenai(req: NextRequest) {
     authHeaderName = "Authorization";
   }
 
-  let path = `${req.nextUrl.pathname}`.replaceAll("/api/openai/", "");
+  let path = `${req.nextUrl.pathname}`.replaceAll(
+    isAzure ? "/api/azure/" : "/api/openai/",
+    "",
+  );
 
   let baseUrl =
     (isAzure ? serverConfig.azureUrl : serverConfig.baseUrl) || OPENAI_BASE_URL;
@@ -51,39 +56,50 @@ export async function requestOpenai(req: NextRequest) {
   );
 
   if (isAzure) {
-    const azureApiVersion =
-      req?.nextUrl?.searchParams?.get("api-version") ||
-      serverConfig.azureApiVersion;
-    baseUrl = baseUrl.split("/deployments").shift() as string;
-    path = `${req.nextUrl.pathname.replaceAll(
-      "/api/azure/",
-      "",
-    )}?api-version=${azureApiVersion}`;
+    const isDeploymentsApi = path.startsWith("deployments/");
+    if (isDeploymentsApi) {
+      const azureApiVersion =
+        req?.nextUrl?.searchParams?.get("api-version") ||
+        serverConfig.azureApiVersion;
 
-    // Forward compatibility:
-    // if display_name(deployment_name) not set, and '{deploy-id}' in AZURE_URL
-    // then using default '{deploy-id}'
-    if (serverConfig.customModels && serverConfig.azureUrl) {
-      const modelName = path.split("/")[1];
-      let realDeployName = "";
-      serverConfig.customModels
-        .split(",")
-        .filter((v) => !!v && !v.startsWith("-") && v.includes(modelName))
-        .forEach((m) => {
-          const [fullName, displayName] = m.split("=");
-          const [_, providerName] = getModelProvider(fullName);
-          if (providerName === "azure" && !displayName) {
-            const [_, deployId] = (serverConfig?.azureUrl ?? "").split(
-              "deployments/",
-            );
-            if (deployId) {
-              realDeployName = deployId;
+      // If AZURE_URL is set to `/openai/v1`, trim the `/v1` for deployments API.
+      if (baseUrl.endsWith("/openai/v1")) {
+        baseUrl = baseUrl.replace(/\/v1$/, "");
+      }
+
+      path = `${path}?api-version=${azureApiVersion}`;
+
+      // Forward compatibility:
+      // if display_name(deployment_name) not set, and '{deploy-id}' in AZURE_URL
+      // then using default '{deploy-id}'
+      if (serverConfig.customModels && serverConfig.azureUrl) {
+        const modelName = path.split("/")[1];
+        let realDeployName = "";
+        serverConfig.customModels
+          .split(",")
+          .filter((v) => !!v && !v.startsWith("-") && v.includes(modelName))
+          .forEach((m) => {
+            const [fullName, displayName] = m.split("=");
+            const [_, providerName] = getModelProvider(fullName);
+            if (providerName === "azure" && !displayName) {
+              const [_, deployId] = (serverConfig?.azureUrl ?? "").split(
+                "deployments/",
+              );
+              if (deployId) {
+                realDeployName = deployId;
+              }
             }
-          }
-        });
-      if (realDeployName) {
-        console.log("[Replace with DeployId", realDeployName);
-        path = path.replaceAll(modelName, realDeployName);
+          });
+        if (realDeployName) {
+          console.log("[Replace with DeployId", realDeployName);
+          path = path.replaceAll(modelName, realDeployName);
+        }
+      }
+    } else {
+      // OpenAI-compatible Azure API: `/openai/v1/...`
+      // Avoid double `v1/` when AZURE_URL already ends with `/openai/v1`.
+      if (baseUrl.endsWith("/openai/v1") && path.startsWith("v1/")) {
+        path = path.slice(3);
       }
     }
   }

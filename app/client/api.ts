@@ -11,6 +11,7 @@ import {
   useAccessStore,
   useChatStore,
 } from "../store";
+import type { GPT5ReasoningEffort } from "../typing";
 import { ChatGPTApi, DalleRequestPayload } from "./platforms/openai";
 import { GeminiProApi } from "./platforms/google";
 import { ClaudeApi } from "./platforms/anthropic";
@@ -56,6 +57,7 @@ export interface LLMConfig {
   providerName?: string;
   temperature?: number;
   top_p?: number;
+  reasoning_effort?: GPT5ReasoningEffort;
   stream?: boolean;
   presence_penalty?: number;
   frequency_penalty?: number;
